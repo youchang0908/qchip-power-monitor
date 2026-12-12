@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="pm-app-title">
+<title id="pm-app-title">Power Monitor — winking meter</title>
+<g stroke="#34483f" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3.5" y="7.5" width="57" height="49" rx="13" fill="#df977f" stroke-width="3"/>
+<rect x="9.5" y="13.5" width="35" height="37" rx="8" fill="#d6e2c7" stroke-width="2.5"/>
+<ellipse cx="19" cy="27" rx="1.8" ry="2.6" fill="#34483f" stroke="none"/>
+<path d="m36 24-5 3 5 2" stroke-width="2.5"/>
+<path d="M22 35q5 7 10 0" stroke-width="2.7"/>
+<ellipse cx="16.5" cy="34.5" rx="2.8" ry="1.6" fill="#df977f" stroke="none"/>
+<ellipse cx="37.5" cy="34.5" rx="2.8" ry="1.6" fill="#df977f" stroke="none"/>
+<circle cx="52" cy="25" r="4.5" fill="#f8eccb" stroke-width="2"/>
+<path d="m52 25 1.7-2" stroke-width="1.8"/>
+<path d="M50 40h4" stroke-width="3"/>
+</g>
+</svg>

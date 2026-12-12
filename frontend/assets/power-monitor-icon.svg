@@ -1,0 +1,54 @@
+<svg viewBox="25 5 365 365" width="512" height="512" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pm-title">
+<title id="pm-title">Qchip Power Monitor cartoon mascot</title>
+      <g stroke="#34483f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+        <ellipse cx="212" cy="300" rx="116" ry="9" fill="#34483f" opacity=".09" stroke="none" />
+        <path d="M64 301h292" stroke="#9da88f" stroke-width="2.5" />
+
+          <path d="M160 259v23m86-23v23" stroke-width="11" />
+          <path d="M162 278q-23-3-28 10-2 9 11 9h23l1-15Zm81 0q23-3 28 10 2 9-11 9h-23l-1-15Z" fill="#f6e9c8" />
+          <g class="pm-meterBody">
+
+          <g class="pm-probe">
+          <path d="M292 244c56 35 91-1 68-47-10-20-29-29-29-60" stroke="#758d82" stroke-width="5" />
+          <path d="M284 209q34 0 41-36" stroke-width="9" />
+          <path d="M323 144v19q8 6 16 0v-19" fill="#8da9a2" stroke-width="3" />
+          <circle cx="331" cy="116" r="29" fill="#9eafb0" />
+          <circle cx="331" cy="116" r="20" fill="#34483f" stroke-width="2.5" />
+          <circle cx="331" cy="116" r="12" fill="#6b8885" stroke="none" />
+          <path d="M318 171q4-14 15-10 10 4 5 15l-9 5-10-4Z" fill="#f6e9c8" stroke-width="3.5" />
+          <path class="pm-beam" d="m286 69 32 33m-26-2 16 8m13-39 5 20" stroke="#d7b369" stroke-width="3.5" />
+          <path d="m324 113 8 5 7-8" stroke="#e8d28f" stroke-width="3" />
+          </g>
+          <g class="pm-meterHand">
+          <path d="M96 216q-27 0-35-25" stroke-width="9" />
+          <path d="M59 196q-14-4-11-15 3-10 14-6l7 7-1 12Z" fill="#f6e9c8" stroke-width="3.5" />
+          </g>
+          <g transform="rotate(-5 197 208)">
+            <rect x="85" y="139" width="222" height="127" rx="29" fill="#df977f" />
+            <path d="M286 153q17 10 17 32v53q0 25-26 25H114q-14 0-22-11h179q14 0 14-17Z" fill="#c97e69" stroke="none" />
+            <rect x="97" y="151" width="198" height="100" rx="20" fill="#f2e7cf" stroke-width="3" />
+            <rect x="108" y="163" width="125" height="76" rx="13" fill="#bed1b5" stroke-width="3" />
+            <path d="M118 186v-12h34" stroke="#e5eccf" stroke-width="4" />
+            <path d="M119 229h18m6 0h6" stroke="#809a7e" stroke-width="2.5" />
+            <g class="pm-meterFace">
+            <g fill="#34483f" stroke="none">
+              <ellipse cx="146" cy="196" rx="4.8" ry="7" />
+              <circle cx="147" cy="194" r="1.5" fill="#fff7e1" />
+              <ellipse cx="132" cy="209" rx="7" ry="4" fill="#e89b80" />
+              <ellipse cx="210" cy="209" rx="7" ry="4" fill="#e89b80" />
+            </g>
+            <path d="m199 192-10 5 10 3" stroke-width="3.2" />
+            <path d="M160 209q11 5 22 0-2 13-11 13t-11-13Z" fill="#34483f" stroke-width="2.5" />
+            <path d="M167 219q4-3 8 0" stroke="#e89b80" stroke-width="3" />
+            </g>
+            <circle cx="264" cy="188" r="18" fill="#aebbb3" stroke-width="2.5" />
+            <circle cx="264" cy="188" r="6" fill="#f7edd8" stroke-width="2" />
+            <path d="m262 176 2-3 2 3m-2 24v3m-13-15h-3m30 0h-3" stroke-width="2" />
+            <rect x="246" y="218" width="12" height="9" rx="3" fill="#aebbb3" stroke-width="2" />
+            <rect x="270" y="218" width="12" height="9" rx="3" fill="#aebbb3" stroke-width="2" />
+          </g>
+          </g>
+          <path d="M100 102h12m-6-6v12M75 236h8m-4-4v8" stroke="#9da88f" stroke-width="2.5" />
+
+</g>
+</svg>

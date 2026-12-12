@@ -1,0 +1,21 @@
+Qchip Power Monitor · Windows x64
+
+1. 在目标电脑上等 ZIP 同步完成，再右键选「全部解压」。
+2. 如果目标电脑已经开着 Power Monitor，请在托盘选「退出程序」。
+3. 在解压目录里双击 Install.cmd。安装完成后，从桌面打开「Qchip Power Monitor」。
+
+程序安装在当前账号的 %LOCALAPPDATA%\Programs\Qchip Power Monitor\版本号 下，无需安装 Python。也可以直接运行解压目录中的 Qchip Power Monitor.exe。
+
+首次使用时，在「设置 → 设备」添加本机功率计的 USB0::…::INSTR 地址，填好名称和 dB 补偿，再在「设置 → 显示与排序」勾选设备并拖动排序。地址可在 NI MAX 里查看，已有 Power Monitor 配置的电脑会继续使用本机配置。
+
+在「设置 → 日志」启用记录，默认每台已显示的功率计每 2 秒最多保存一笔有效读数。默认目录为 D:\QchipPM\log，可改到本机其他目录。日志页可选通道查看曲线和原始记录，也可导出 CSV。
+
+在「设置 → 关于」点「检查更新」。有新版时可点「更新并重启」，重启期间采样会短暂中断。访问私有发行版需要在本机安装 GitHub CLI，并运行 gh auth login 登录有仓库访问权的账号。
+
+如果打不开窗口，检查 Microsoft Edge WebView2 Runtime：
+https://developer.microsoft.com/en-us/microsoft-edge/webview2/
+
+如果 NI MAX 或应用识别不到仪器，检查 USB 和与当前 Windows 兼容的 NI-VISA：
+https://www.ni.com/en/support/downloads/drivers/download.ni-visa.html
+
+新版在功率计短暂无有效读数时保留上一笔数值。最后一笔有效读数超过 5 秒后，已连接的卡片显示「—」和当前单位。恢复有效读数后立即更新。

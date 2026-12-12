@@ -1,0 +1,151 @@
+.qchip-power .power-log-page{
+  --sans:'Segoe UI','Microsoft YaHei UI',sans-serif;
+  display:grid;
+  gap:15px;
+  min-width:0;
+}
+.qchip-power .history-toolbar,.qchip-power .history-date-range,.qchip-power .history-notice{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:10px;
+}
+.qchip-power .history-presets button{min-width:unset;padding-inline:12px}
+.qchip-power .history-date-range{
+  align-items:flex-end;
+  justify-content:flex-start;
+  padding:13px 15px;
+  border:1px solid var(--line);
+  border-radius:14px;
+}
+.qchip-power .history-date-range>span,.qchip-power .history-record-toolbar>span{
+  color:var(--muted);
+  font-size:11px;
+}
+.qchip-power .history-date-range>span{padding-bottom:12px}
+.qchip-power .history-date-range>.button{min-height:46px}
+.qchip-power .power-log-page .datetime-panel .calendar-month input,
+.qchip-power .power-log-page .datetime-panel .calendar-month select,
+.qchip-power .power-log-page .datetime-panel .time-wheel-input{margin:0}
+.qchip-power .power-log-page .datetime-panel .calendar-days button,
+.qchip-power .power-log-page .datetime-panel .calendar-step{border:0;background:transparent;padding:0}
+.qchip-power .power-log-page .datetime-panel .calendar-days button:hover,
+.qchip-power .power-log-page .datetime-panel .calendar-step:hover{background:var(--soft)}
+.qchip-power .power-log-page .datetime-panel .calendar-days button[aria-pressed=true]{background:var(--green);color:var(--button-ink)}
+.qchip-power .history-notice{justify-content:flex-start;padding:9px 13px;border-radius:11px;background:var(--soft);font-size:12px}
+.qchip-power .history-notice>.text-button{padding:2px 7px}
+.qchip-power .history-grid{
+  display:grid;
+  grid-template-columns:minmax(0,1.6fr) minmax(335px,1fr);
+  align-items:start;
+  gap:16px;
+}
+.qchip-power .history-card{
+  min-width:0;
+  padding:18px;
+  border:1px solid var(--line);
+  border-radius:16px;
+  background:var(--surface);
+}
+.qchip-power .history-card-heading,.qchip-power .history-chart-tools,.qchip-power .history-record-toolbar{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:9px;
+}
+.qchip-power .history-card-heading h2{margin:0;font-size:17px;font-weight:600}
+.qchip-power .history-chart-tools{justify-content:flex-end}
+.qchip-power .history-channel-picker{position:relative;z-index:2}
+.qchip-power .history-channel-picker summary{list-style:none;cursor:pointer;user-select:none}
+.qchip-power .history-channel-picker summary::-webkit-details-marker{display:none}
+.qchip-power .history-channel-picker summary:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.qchip-power .history-channel-options{
+  position:absolute;
+  top:calc(100% + 6px);
+  right:0;
+  width:clamp(145px,18vw,240px);
+  max-height:248px;
+  overflow:auto;
+  padding:7px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--surface);
+  box-shadow:0 7px 22px #152b201a;
+}
+.qchip-power .history-channel-options label{display:flex;align-items:center;gap:8px;padding:7px 5px;border-radius:7px;font-size:12px;cursor:pointer}
+.qchip-power .history-channel-options label:hover{background:var(--soft)}
+.qchip-power .history-channel-options input{width:16px;height:16px;margin:0;flex:none;accent-color:var(--green)}
+.qchip-power .history-channel-options label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qchip-power .history-channel-options p{margin:6px;color:var(--muted);font-size:11px}
+.qchip-power .history-channel-options i,.qchip-power .history-legend i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.qchip-power .history-legend{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px 16px;
+  max-height:68px;
+  overflow:auto;
+  padding:0;
+  margin:14px 0 6px;
+  list-style:none;
+  color:var(--muted);
+  font-size:11px;
+}
+.qchip-power .history-legend li{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+.qchip-power .history-legend li span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qchip-power .history-plot{position:relative;margin:10px 0 0;min-width:0}
+.qchip-power .history-plot-svg{display:block;max-width:100%;overflow:hidden}
+.qchip-power .history-plot-svg text{fill:var(--muted);font:11px var(--number-font);font-variant-numeric:tabular-nums}
+.qchip-power .history-grid-line{stroke:var(--line)}
+.qchip-power .history-series-line{stroke:currentColor;fill:none;stroke-width:1.85px;stroke-linejoin:round;stroke-linecap:round}
+.qchip-power .history-cursor{pointer-events:none}
+.qchip-power .history-cursor line{stroke:currentColor;stroke-dasharray:3 4}
+.qchip-power .history-cursor circle{fill:currentColor;stroke:var(--surface);stroke-width:1.5px}
+.qchip-power .history-tooltip{
+  position:absolute;
+  z-index:1;
+  width:146px;
+  display:grid;
+  gap:3px;
+  padding:8px 10px;
+  border-radius:10px;
+  background:var(--ink);
+  color:var(--surface);
+  font-size:11px;
+  pointer-events:none;
+}
+.qchip-power .history-tooltip strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qchip-power .history-tooltip span{font-family:var(--number-font)}
+.qchip-power .history-empty{display:grid;place-items:center;margin:0;text-align:center;color:var(--muted);font-size:13px}
+.qchip-power .history-empty.inline-error{color:var(--error)}
+.qchip-power .history-record-toolbar{margin:13px 0 10px;flex-wrap:nowrap}
+.qchip-power .history-record-toolbar select{
+  flex:1;
+  min-width:0;
+  min-height:34px;
+  padding:5px 9px;
+  border:1px solid var(--line);
+  border-radius:9px;
+  background:var(--surface);
+  color:var(--ink);
+  font-size:12px;
+  text-overflow:ellipsis;
+}
+.qchip-power .history-table-wrap{max-height:296px;min-height:192px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.qchip-power .history-records table{width:100%;border-collapse:separate;border-spacing:0;font-size:11px;font-variant-numeric:tabular-nums;text-align:left}
+.qchip-power .history-records th,.qchip-power .history-records td{white-space:nowrap;padding:8px;border-bottom:1px solid var(--line)}
+.qchip-power .history-records th{position:sticky;top:0;background:var(--paper);font-weight:600}
+.qchip-power .history-records td{font-family:var(--number-font)}
+.qchip-power .history-records td.history-table-empty{color:var(--muted);font-family:var(--sans);text-align:center;padding:25px 5px}
+.qchip-power .history-pagination{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:10px;color:var(--muted);font-size:11px}
+.qchip-power .history-pagination>span{margin-right:auto;font-variant-numeric:tabular-nums}
+.qchip-power .history-pagination .icon-button{width:29px;min-height:29px}
+@media(max-width:850px){.qchip-power .history-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:470px){
+  .qchip-power .history-card{padding:12px}
+  .qchip-power .history-chart-tools{margin-left:auto}
+  .qchip-power .history-presets button{padding-inline:7px}
+  .qchip-power .history-chart-tools .unit-switch button{min-width:0;padding-inline:9px}
+  .qchip-power .history-channel-options{right:auto;left:0}
+}

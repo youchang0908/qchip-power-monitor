@@ -1,0 +1,47 @@
+# Local lab records and machine configuration
+*.log
+*.csv
+*.sqlite*
+*.db*
+*.npy
+*.npz
+*.ipynb
+settings.json
+*.local.*
+.env*
+*.key
+*.pfx
+*.p12
+/data/
+/log/
+/logs/
+/profiles/
+/.runtime/
+/captures/
+
+# Local release evidence and handoffs
+/evidence/
+/release/
+/dist/
+/build/
+/artifacts/
+/Handoff_files/
+/CURRENT_RELEASE.json
+/DELIVERY_MANIFEST.json
+/Open-Qchip-Power.cmd
+/AGENTS.md
+/PRODUCT.md
+/DESIGN.md
+*.exe
+*.zip
+
+# Development tools
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+node_modules/
+.DS_Store
+Thumbs.db
+.idea/
