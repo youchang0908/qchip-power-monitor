@@ -11,7 +11,7 @@ import time
 from collections import OrderedDict
 from power_log import DEFAULT_DIRECTORY, INTERVALS, PowerLog, validate_directory
 
-VERSION = '0.3.0'
+VERSION = '0.3.1'
 SCHEMA = 'qchip.power.state.v1'
 MIN_INTERVAL_MS = 1
 MAX_DEVICES = 32

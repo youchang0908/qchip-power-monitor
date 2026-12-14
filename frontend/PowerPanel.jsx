@@ -94,6 +94,7 @@ function SettingsDialog({state,send,close,busy:saving,initialTab,transport}){
       <div className="about-signature">
         <p>vibe-coded by <strong>youchang</strong> &amp; <strong>GPT-6.1 Sol</strong></p>
         <a href="mailto:youchang@pku.edu.cn">youchang@pku.edu.cn</a>
+        {transport.licenseUrl && <> · <a href={transport.licenseUrl} download>开源许可</a></>}
       </div>
     </section>
     {validation&&<p className="inline-error" role="alert">{validation}</p>}

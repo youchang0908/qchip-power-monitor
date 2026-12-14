@@ -8,6 +8,7 @@ export class LocalTransport{
   async initialize(){const s=await this.request('/api/session');if(s.protocol!=='qchip.power.local.v1')throw Error('服务类型不匹配');this.token=s.token;return this.snapshot();}
   snapshot(){return this.request('/api/power/v1/state');}
   get notebookUrl(){return this.base+'/api/power/v1/jupyter.zip';}
+  get licenseUrl(){return this.base+'/licenses.txt';}
   intent(action,params){return this.request('/api/power/v1/intent',{id:crypto.randomUUID(),action,params});}
   async update(action, version) {
     if (action === 'check') return this.request('/api/power/v1/update/check', {}, 40000);

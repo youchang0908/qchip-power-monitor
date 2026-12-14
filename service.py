@@ -46,10 +46,14 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/capabilities':return self.send({'protocol':PROTOCOL,'version':VERSION,'simulation':self.server.model.simulation,'instrument_queries_only':True,'ready':self.server.ready.is_set(),'fresh_sample':True})
         if path=='/api/power/v1/state':return self.send(self.server.model.snapshot())
         if path=='/api/power/v1/sample':return self.get_sample(url.query)
+        if path=='/licenses.txt':
+            notices = b'\n\n'.join((ASSET_ROOT / name).read_bytes() for name in ('LICENSE','THIRD_PARTY_NOTICES.txt'))
+            return self.send_bytes(notices, 'text/plain; charset=utf-8', filename='Power-Monitor-Licenses.txt')
         if path=='/api/power/v1/jupyter.zip':
             data = io.BytesIO()
             try:
                 with ZipFile(data, 'w', ZIP_DEFLATED) as archive:
+                    archive.writestr('LICENSE', (ASSET_ROOT / 'LICENSE').read_bytes())
                     for filename in NOTEBOOK_FILES:
                         archive.writestr(filename, (ASSET_ROOT / 'notebook' / filename).read_bytes())
             except OSError:

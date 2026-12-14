@@ -10,7 +10,7 @@ Qchip Power Monitor · Windows x64
 
 在「设置 → 日志」启用记录，默认每台已显示的功率计每 2 秒最多保存一笔有效读数。默认目录为 D:\QchipPM\log，可改到本机其他目录。日志页可选通道查看曲线和原始记录，也可导出 CSV。
 
-在「设置 → 关于」点「检查更新」。有新版时可点「更新并重启」，重启期间采样会短暂中断。访问私有发行版需要在本机安装 GitHub CLI，并运行 gh auth login 登录有仓库访问权的账号。
+在「设置 → 关于」点「检查更新」。有新版时可点「更新并重启」，重启期间采样会短暂中断。从 v0.3.1 起，安装和更新直接读取 GitHub 公开发布文件，无需 GitHub 账号、令牌或命令行工具。
 
 如果打不开窗口，检查 Microsoft Edge WebView2 Runtime：
 https://developer.microsoft.com/en-us/microsoft-edge/webview2/

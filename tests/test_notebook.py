@@ -190,7 +190,7 @@ class ClientTests(unittest.TestCase):
         with self.op.open(self.base + "/api/power/v1/jupyter.zip", timeout=2) as response:
             archive = io.BytesIO(response.read())
         with zipfile.ZipFile(archive) as kit:
-            self.assertEqual(set(kit.namelist()), {"power_monitor.py", "PowerMonitor.ipynb"})
+            self.assertEqual(set(kit.namelist()), {"power_monitor.py", "PowerMonitor.ipynb", "LICENSE"})
             notebook = json.loads(kit.read("PowerMonitor.ipynb"))
             for cell in notebook["cells"]:
                 self.assertFalse(cell.get("outputs"))

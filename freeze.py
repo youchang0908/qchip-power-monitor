@@ -6,7 +6,7 @@ from model import VERSION
 root=Path(__file__).resolve().parent
 target=root/'release'/f'desktop_{VERSION}';assert not target.exists()
 source=target/'source';source.mkdir(parents=True)
-for name in ['model.py','service.py','power_log.py','desktop.py','desktop_window.py','updates.py']:shutil.copy2(root/name,source/name)
+for name in ['model.py','service.py','power_log.py','desktop.py','desktop_window.py','updates.py','LICENSE','THIRD_PARTY_NOTICES.txt']:shutil.copy2(root/name,source/name)
 for name in ['frontend','dist','packaging']:shutil.copytree(root/name,source/name,ignore=shutil.ignore_patterns('__pycache__'))
 (source/'notebook').mkdir()
 for name in ['power_monitor.py','PowerMonitor.ipynb']:shutil.copy2(root/'notebook'/name,source/'notebook'/name)

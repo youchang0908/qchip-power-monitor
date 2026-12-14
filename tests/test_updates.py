@@ -11,7 +11,8 @@ from urllib.request import build_opener, ProxyHandler, Request
 from zipfile import ZipFile
 
 from service import make_server
-from updates import EXECUTABLE, PRODUCT, REPOSITORY, UpdateError, UpdateManager, parse_release, sha256
+from updates import EXECUTABLE, PRODUCT, REPOSITORY, GitHub, LATEST, LEGACY_API, UpdateError, UpdateManager, parse_release, sha256
+from installer.package_zip import release_metadata
 
 
 class Fixture:
@@ -41,6 +42,41 @@ class Fixture:
 
 
 class UpdateTests(unittest.TestCase):
+    def test_no_account_for_public_check_and_update(self):
+        source = Fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / source.asset['name']
+            archive.write_bytes(source.payload)
+            data = release_metadata('0.10.0', archive)
+            self.assertEqual(data, source.data)
+            requests = []
+            def fetch(url, timeout):
+                requests.append(url)
+                return io.BytesIO(source.payload if url == source.asset['browser_download_url'] else json.dumps(data).encode())
+            with patch('updates.public_fetch', side_effect=fetch), patch('subprocess.Popen', side_effect=AssertionError):
+                manager = UpdateManager(root / 'programs', GitHub(), current='0.2.0')
+                self.assertTrue(manager.request('check', {})['available'])
+                self.assertEqual(manager.request('install', {'version':'0.10.0'})['status'], 'restarting')
+                self.assertEqual(manager.pending.executable.read_bytes(), source.binary)
+            self.assertEqual(requests, [LATEST, LATEST, source.asset['browser_download_url']])
+            self.assertEqual(LATEST, f'https://github.com/{REPOSITORY}/releases/latest/download/power-monitor.json')
+
+    def test_fallback_only_on_missing_manifest(self):
+        source = Fixture()
+        missing = HTTPError(LATEST, 404, 'Not Found', {}, io.BytesIO())
+        with patch('updates.public_fetch', side_effect=[missing, io.BytesIO(json.dumps(source.data).encode())]) as fetch:
+            self.assertEqual(GitHub().latest(), source.latest())
+            self.assertEqual(fetch.call_args.args[0], LEGACY_API)
+        with patch('updates.public_fetch', side_effect=HTTPError(LATEST, 403, 'Forbidden', {}, io.BytesIO())) as fetch:
+            with self.assertRaisesRegex(UpdateError, '限制访问'):
+                GitHub().latest()
+            self.assertEqual(fetch.call_count, 1)
+        with patch('updates.public_fetch', return_value=io.BytesIO(b'{}')) as fetch:
+            with self.assertRaises(UpdateError):
+                GitHub().latest()
+            self.assertEqual(fetch.call_count, 1)
+
     def test_stable_release_identity_and_version_order(self):
         source = Fixture()
         self.assertTrue(source.latest().newer_than('0.9.99'))

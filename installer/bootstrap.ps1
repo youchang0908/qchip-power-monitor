@@ -2,27 +2,6 @@
 param([switch]$NoLaunch)
 
 # This script is also served as plain text for the one-line PowerShell installer.
-function Find-QchipGitHubCli {
-    if ($env:QCHIP_GH) {
-        if ($env:QCHIP_GH -notmatch '^[A-Za-z]:[\\/]' -or
-            [IO.Path]::GetFileName($env:QCHIP_GH) -ine 'gh.exe' -or
-            -not (Test-Path -LiteralPath $env:QCHIP_GH -PathType Leaf)) {
-            throw 'QCHIP_GH must be the absolute path to gh.exe.'
-        }
-        return $env:QCHIP_GH
-    }
-    $command = Get-Command gh.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($command) { return $command.Source }
-    $candidates = @(
-        "$env:ProgramFiles\GitHub CLI\gh.exe",
-        "$env:LOCALAPPDATA\Programs\GitHub CLI\gh.exe",
-        "$env:LOCALAPPDATA\Microsoft\WinGet\Links\gh.exe"
-    )
-    foreach ($candidate in $candidates) {
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
-    }
-}
-
 function Assert-QchipPowerMonitorStopped {
     if (Get-Process -Name 'Qchip Power Monitor' -ErrorAction SilentlyContinue) {
         throw 'Qchip Power Monitor is running. Exit the app from the system tray, then run this command again.'
@@ -32,24 +11,21 @@ function Assert-QchipPowerMonitorStopped {
 function Get-QchipReleaseFile {
     param([string]$Work)
     $repo = 'youchang0908/qchip-power-monitor'
-    $endpoint = "repos/$repo/releases/latest"
-    $headers = @{ 'User-Agent' = 'Qchip-Power-Monitor-Installer'; Accept = 'application/vnd.github+json' }
-    $gh = Find-QchipGitHubCli
-    if ($gh) {
-        # Use the CLI's credential store. Never echo or pass a token to PowerShell.
-        & $gh auth status --hostname github.com *> $null
-        if ($LASTEXITCODE -ne 0) { $gh = $null }
-    }
-    if ($gh) {
-        $json = & $gh api --hostname github.com $endpoint
-        if ($LASTEXITCODE -ne 0) { throw 'GitHub could not read the release. Check gh auth status and repository access.' }
-        $release = ($json -join [Environment]::NewLine) | ConvertFrom-Json
-    } else {
+    $headers = @{ 'User-Agent' = 'Qchip-Power-Monitor-Installer' }
+    $manifest = Join-Path $Work 'power-monitor.json'
+    $releaseUrl = "https://github.com/$repo/releases/latest"
+    try {
         try {
-            $release = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/$endpoint" -Headers $headers -TimeoutSec 30
+            Invoke-WebRequest -UseBasicParsing -Uri "$releaseUrl/download/power-monitor.json" -Headers $headers -OutFile $manifest -TimeoutSec 30
         } catch {
-            throw 'Could not read the GitHub release. For private access install GitHub CLI, run gh auth login --hostname github.com, then retry.'
+            if ([int]$_.Exception.Response.StatusCode -ne 404) { throw }
+            # For releases predating power-monitor.json, use anonymous API metadata.
+            Invoke-WebRequest -UseBasicParsing -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers $headers -OutFile $manifest -TimeoutSec 30
         }
+        if ((Get-Item -LiteralPath $manifest).Length -gt 2MB) { throw 'Unexpected release metadata size.' }
+        $release = Get-Content -LiteralPath $manifest -Encoding UTF8 -Raw | ConvertFrom-Json
+    } catch {
+        throw "Could not read the public release. Retry later or download the Windows ZIP from $releaseUrl"
     }
     $tag = $release.tag_name
     if ($release.draft -ne $false -or $release.prerelease -ne $false -or
@@ -69,12 +45,7 @@ function Get-QchipReleaseFile {
     }
     $path = Join-Path $Work $name
     Write-Host "Downloading Qchip Power Monitor $version..."
-    if ($gh) {
-        & $gh release download $tag --repo "github.com/$repo" --pattern $name --dir $Work
-        if ($LASTEXITCODE -ne 0) { throw 'GitHub release download failed.' }
-    } else {
-        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path -Headers @{'User-Agent'=$headers['User-Agent']} -TimeoutSec 180
-    }
+    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path -Headers $headers -TimeoutSec 180
     if ((Get-Item -LiteralPath $path).Length -ne $asset.size -or
         (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ine $asset.digest.Substring(7)) {
         throw 'Downloaded ZIP size or SHA-256 mismatch.'

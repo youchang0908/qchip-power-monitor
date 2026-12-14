@@ -1,5 +1,5 @@
 #requires -Version 5.1
-# Offline Windows PowerShell test. The fake CLI serves a local release fixture.
+# Offline Windows PowerShell test. Mock public downloads and never launch a real app.
 $ErrorActionPreference = 'Stop'
 $bootstrap = Join-Path $PSScriptRoot '..\installer\bootstrap.ps1'
 $source = Get-Content -LiteralPath $bootstrap -Encoding UTF8 -Raw
@@ -8,10 +8,8 @@ if ($source -match '[^\x00-\x7f]') { throw 'The one-line bootstrap must be ASCII
 $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
 $fixtureRoot = Join-Path $tempRoot ('qpm-' + [Guid]::NewGuid().ToString('N').Substring(0, 12))
 New-Item -ItemType Directory -Path $fixtureRoot -ErrorAction Stop | Out-Null
-$previousCli = $env:QCHIP_GH
-$previousFixture = $env:QCHIP_INSTALL_TEST
 $script:running = $false
-$script:public = $false
+if ($source -match 'gh\.exe|QCHIP_GH|gh auth|Authorization|GitHubCli') { throw 'Unexpected account dependency' }
 $desktop = Join-Path $fixtureRoot 'desktop'
 $programs = Join-Path $fixtureRoot 'programs'
 $program = 'Qchip Power Monitor.exe'
@@ -30,17 +28,14 @@ function Get-Process {
     if ($script:running) { return 'fixture' }
 }
 function Start-Process { throw 'The test must never launch an installed executable.' }
-function Invoke-RestMethod {
-    param([switch]$UseBasicParsing, $Uri, $Headers, $TimeoutSec)
-    if (-not $script:public -or $Uri -cne 'https://api.github.com/repos/youchang0908/qchip-power-monitor/releases/latest') {
-        throw 'Unexpected public metadata request'
-    }
-    Get-Content -Raw -Encoding UTF8 -LiteralPath $metadataPath | ConvertFrom-Json
-}
 function Invoke-WebRequest {
     param([switch]$UseBasicParsing, $Uri, $OutFile, $Headers, $TimeoutSec)
-    if (-not $script:public -or $Uri -cne $webUrl) { throw 'Unexpected public download' }
-    [IO.File]::Copy($zipPath, $OutFile)
+    if ($Headers.ContainsKey('Authorization')) { throw 'Unexpected credentials' }
+    if ($Uri -ceq 'https://github.com/youchang0908/qchip-power-monitor/releases/latest/download/power-monitor.json') {
+        [IO.File]::Copy($metadataPath, $OutFile)
+    } elseif ($Uri -ceq $webUrl) {
+        [IO.File]::Copy($zipPath, $OutFile)
+    } else { throw "Unexpected request: $Uri" }
 }
 function New-QchipFixture {
     param([string]$Case)
@@ -90,32 +85,8 @@ function Invoke-QchipFixtureInstall {
 
 try {
     [IO.Directory]::CreateDirectory($desktop) | Out-Null
-    $env:QCHIP_INSTALL_TEST = $fixtureRoot
-    $env:QCHIP_GH = Join-Path $fixtureRoot 'gh.exe'
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     Add-Type -AssemblyName System.IO.Compression
-    $fakeCli = @'
-using System;
-using System.IO;
-class FixtureCli {
-    static int Main(string[] args) {
-        string testDir = Environment.GetEnvironmentVariable("QCHIP_INSTALL_TEST");
-        if (String.IsNullOrEmpty(testDir)) return 3;
-        if (String.Join(" ", args) == "auth status --hostname github.com") return 0;
-        if (String.Join(" ", args) == "api --hostname github.com repos/youchang0908/qchip-power-monitor/releases/latest") {
-            Console.Write(File.ReadAllText(Path.Combine(testDir, "release.json")));
-            return 0;
-        }
-        if (args.Length == 9 && String.Join(" ", args, 0, 8) ==
-            "release download v1.12.3 --repo github.com/youchang0908/qchip-power-monitor --pattern Qchip-Power-Monitor-1.12.3-Windows-x64.zip --dir") {
-            File.Copy(Path.Combine(testDir, args[6]), Path.Combine(args[8], args[6]));
-            return 0;
-        }
-        return 4;
-    }
-}
-'@
-    Add-Type -TypeDefinition $fakeCli -Language CSharp -OutputAssembly $env:QCHIP_GH -OutputType ConsoleApplication
     foreach ($case in @('private-draft','preview','tag','incomplete','duplicate','url','abc','bytes','traversal','exe','running')) {
         New-QchipFixture $case
         $script:running = $case -eq 'running'
@@ -138,9 +109,6 @@ class FixtureCli {
         [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shell)
     }
     if ([IO.File]::ReadAllText($installed) -ne 'Power Monitor fixture') { throw 'Wrong executable installed' }
-    $script:public = $true
-    function Find-QchipGitHubCli { return $null }
-    Invoke-QchipFixtureInstall
     [IO.File]::WriteAllText($installed, 'preserve this file')
     $conflict = $false
     try { Invoke-QchipFixtureInstall } catch { $conflict = $_.Exception.Message -match 'different SHA-256' }
@@ -148,10 +116,8 @@ class FixtureCli {
         throw 'Conflicting installation was not preserved'
     }
     if (Get-ChildItem -Force -LiteralPath $programs -Filter '.download-*') { throw 'Unexpected leftover staging files' }
-    Write-Output 'Bootstrap passed private and public fixtures, repeat install, shortcut, process guard, checksums and archive validation.'
+    Write-Output 'Bootstrap passed public release fixtures, repeat install, shortcut, process guard, checksums and archive validation.'
 } finally {
-    $env:QCHIP_GH = $previousCli
-    $env:QCHIP_INSTALL_TEST = $previousFixture
     $actual = (Resolve-Path -LiteralPath $fixtureRoot).Path
     if ($actual -eq $fixtureRoot -and [IO.Path]::GetDirectoryName($actual) -eq $tempRoot -and
         [IO.Path]::GetFileName($actual) -match '\Aqpm-[0-9a-f]{12}\z') {

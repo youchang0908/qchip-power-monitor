@@ -23,7 +23,9 @@ from model import VERSION
 REPOSITORY = 'youchang0908/qchip-power-monitor'
 PRODUCT = 'Qchip Power Monitor'
 EXECUTABLE = PRODUCT + '.exe'
-LATEST = f'repos/{REPOSITORY}/releases/latest'
+MANIFEST = 'power-monitor.json'
+LATEST = f'https://github.com/{REPOSITORY}/releases/latest/download/{MANIFEST}'
+LEGACY_API = f'https://api.github.com/repos/{REPOSITORY}/releases/latest'
 MAX_BYTES = 192 * 1024 * 1024
 TAG = re.compile(r'v(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})', re.ASCII)
 
@@ -67,24 +69,6 @@ def parse_release(data):
     return Release(version, name, size, digest[7:], url)
 
 
-def gh_executable():
-    folders = [Path(os.environ['ProgramFiles']) / 'GitHub CLI',
-               Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'GitHub CLI',
-               Path(os.environ['LOCALAPPDATA']) / 'Microsoft' / 'WinGet' / 'Links']
-    # Never search the working directory for a program that can access GitHub.
-    folders.extend(Path(entry) for entry in os.get_exec_path() if Path(entry).is_absolute())
-    return next((folder / 'gh.exe' for folder in folders if (folder / 'gh.exe').is_file()), None)
-
-
-def run_gh(exe, args, timeout):
-    env = dict(os.environ, GH_HOST='github.com', GH_PROMPT_DISABLED='1', GH_NO_UPDATE_NOTIFIER='1')
-    try:
-        return subprocess.run([str(exe), *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, timeout=timeout, env=env, creationflags=subprocess.CREATE_NO_WINDOW)
-    except (OSError, subprocess.TimeoutExpired):
-        raise UpdateError('无法访问 GitHub，请检查网络后重试。') from None
-
-
 class GitHubRedirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urlsplit(newurl)
@@ -101,34 +85,30 @@ def public_fetch(url, timeout):
 
 
 class GitHub:
-    """The CLI handles private assets. Public releases also work on PCs without gh."""
-
-    def __init__(self):
-        self.cli = None
+    """Fetch public release assets over HTTPS without account or CLI access."""
 
     def latest(self):
-        self.cli = gh_executable()
-        if self.cli:
-            result = run_gh(self.cli, ['api', '--hostname', 'github.com', LATEST], 18)
-            if result.returncode == 0:
-                return parse_release(json.loads(result.stdout))
-            self.cli = None
         try:
-            with public_fetch('https://api.github.com/' + LATEST, 12) as response:
-                return parse_release(json.loads(response.read(2 * 1024 * 1024)))
+            try:
+                response = public_fetch(LATEST, 12)
+            except HTTPError as error:
+                # Older releases only supplied a Windows ZIP and API metadata.
+                if error.code != 404:
+                    raise
+                error.close()
+                response = public_fetch(LEGACY_API, 12)
+            with response:
+                data = response.read(2 * 1024 * 1024 + 1)
+                if len(data) > 2 * 1024 * 1024:
+                    raise UpdateError('更新清单过大，请检查发行版。')
+                return parse_release(json.loads(data))
         except HTTPError as error:
-            if error.code in (401, 403, 404):
-                raise UpdateError('无法读取发行版。请安装 GitHub CLI，运行 gh auth login 并确认账号有仓库访问权。') from None
-            raise
+            error.close()
+            if error.code in (403, 429):
+                raise UpdateError('GitHub 暂时限制访问，请稍后重试或从 Releases 下载 Windows ZIP。') from None
+            raise UpdateError('无法获取公开发行版，请检查网络或稍后重试。') from None
 
     def download(self, release, path):
-        if self.cli:
-            result = run_gh(self.cli, ['release', 'download', 'v' + release.version,
-                                       '--repo', 'github.com/' + REPOSITORY, '--pattern', release.name,
-                                       '--dir', str(path.parent)], 150)
-            if result.returncode or not path.is_file():
-                raise UpdateError('下载失败，请检查网络和 GitHub 登录状态。')
-            return
         deadline = time.monotonic() + 130
         with public_fetch(release.url, 20) as response, path.open('xb') as output:
             while True:

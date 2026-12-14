@@ -54,9 +54,12 @@ with tempfile.TemporaryDirectory(prefix='qchip-power-exe-') as temp:
         wait(lambda:all(d['valid_count']>=2 for d in req('/api/power/v1/state')['devices']))
         with op.open(base + '/api/power/v1/jupyter.zip', timeout=3) as download:
             with zipfile.ZipFile(io.BytesIO(download.read())) as kit:
-                assert set(kit.namelist()) == {'power_monitor.py', 'PowerMonitor.ipynb'}
+                assert set(kit.namelist()) == {'power_monitor.py', 'PowerMonitor.ipynb', 'LICENSE'}
                 for filename in kit.namelist():
-                    assert kit.read(filename) == (root / 'notebook' / filename).read_bytes()
+                    parent = root if filename == 'LICENSE' else root / 'notebook'
+                    assert kit.read(filename) == (parent / filename).read_bytes()
+        with op.open(base + '/licenses.txt', timeout=3) as download:
+            assert download.read() == b'\n\n'.join((root / n).read_bytes() for n in ('LICENSE','THIRD_PARTY_NOTICES.txt'))
         pm = connect(simulation=True)
         assert pm.fresh_sample and pm.version == VERSION
         sample = pm[pm.devices()[0]['name']].read_sample()
