@@ -47,6 +47,16 @@ try {
   const names = initial.visible_ids.map(id => initial.devices.find(device => device.id === id).name);
   const dialog = page.getByRole('dialog', {name: '设置'});
   await page.getByRole('button', {name: '设置', exact: true}).click();
+  await dialog.getByRole('button', {name: '关于', exact: true}).click();
+  const [notebook] = await Promise.all([
+    page.waitForEvent('download'), dialog.getByRole('link', {name:'下载接口与示例'}).click(),
+  ]);
+  assert(notebook.suggestedFilename().endsWith('-Jupyter.zip'));
+  assert.equal((await readFile(await notebook.path())).subarray(0, 2).toString(), 'PK');
+  if (screenshot) await page.screenshot({path: screenshot + '.about.png'});
+  await page.setViewportSize({width: 420, height: 720});
+  assert(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await page.setViewportSize({width: 1280, height: 900});
   await dialog.getByRole('button', {name: '显示与排序', exact: true}).click();
   const rows = dialog.locator('.display-row');
   await dialog.getByRole('button', {name: `调整 ${names[1]} 的顺序`}).dragTo(rows.first(), {targetPosition: {x: 15, y: 9}});

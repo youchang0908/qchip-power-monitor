@@ -11,7 +11,7 @@ import time
 from collections import OrderedDict
 from power_log import DEFAULT_DIRECTORY, INTERVALS, PowerLog, validate_directory
 
-VERSION = '0.2.0'
+VERSION = '0.3.0'
 SCHEMA = 'qchip.power.state.v1'
 MIN_INTERVAL_MS = 1
 MAX_DEVICES = 32
@@ -134,6 +134,7 @@ class FakeDriver:
 
 def runtime():
     return {'connected':False,'status':'disconnected','error':None,'reading_error':None,
+            'stream_id':secrets.token_hex(16),'_sample':None,
             'identity':'','sensor':'','power_w':None,'raw_w':None,'max_w':None,'last_read_at':None,
             'read_count':0,'valid_count':0,'invalid_count':0,'failure_count':0,'sample_ms':None,'source_unit':None,'_times':[]}
 
@@ -151,6 +152,7 @@ class Monitor:
         log = self.config['settings']
         self.log = PowerLog(log['log_directory'], log['log_enabled'], log['log_interval_seconds'], self.simulation_root)
         self.lock=threading.RLock();self.stop=threading.Event();self.wake=threading.Event()
+        self.sample_ready = threading.Condition(self.lock)
         self.simulation=simulation;self.driver_factory=driver_factory or (FakeDriver if simulation else VisaDriver)
         self.states={d['id']:runtime() for d in self.config['devices']}
         self.pending=set(d['id'] for d in self.config['devices'] if d['connect'])
@@ -183,6 +185,33 @@ class Monitor:
                                   'devices':devices,'visible_ids':self.config['visible_ids'],'settings':self.config['settings'],
                                   'logging': self.log.snapshot(),
                                   'sampling':{'minimum_interval_ms':MIN_INTERVAL_MS,'io_workers':1,'interval_semantics':'sleep_after_each_device_read','max_devices':MAX_DEVICES}})
+
+    def next_sample(self, key, stream_id, timeout):
+        """Wait for a successful transaction *started* after this call, without scheduling I/O."""
+        deadline = time.monotonic() + timeout
+        with self.sample_ready:
+            baseline = None
+            while True:
+                state = self.states.get(key)
+                if self.stop.is_set():
+                    raise RuntimeError('Power Monitor 正在退出')
+                if not state or key not in self.config['visible_ids']:
+                    raise RuntimeError('设备已隐藏或移除，请检查总览')
+                if not state['connected'] or state['status'] != 'connected' or key in self.pending:
+                    raise RuntimeError('功率计连接已中断，请检查连接状态')
+                if stream_id != state['stream_id']:
+                    raise RuntimeError('采样已中断或服务已重启，请重新获取功率计对象')
+                # The owner increments read_count under this same lock *before*
+                # starting the VISA transaction. An in-flight read is included.
+                if baseline is None:
+                    baseline = state['read_count']
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError('等待新的有效功率读数超时')
+                sample = state['_sample']
+                if sample is not None and sample['read_id'] > baseline:
+                    return dict(sample, baseline_read_count=baseline, simulation=self.simulation)
+                self.sample_ready.wait(remaining)
 
     def intent(self,body):
         if not isinstance(body,dict) or set(body)!={'id','action','params'}:raise ValueError('请求格式无效')
@@ -227,10 +256,20 @@ class Monitor:
             else:raise ValueError('不支持的操作')
             validate_config(new, self.simulation_root)
             if new!=self.config:self.persist(new)
+            interrupted = set(self.config['visible_ids']) ^ set(new['visible_ids'])
+            if changed:
+                interrupted.add(changed)
             self.config=new
             log = new['settings']
             self.log.configure(log['log_directory'], log['log_enabled'], log['log_interval_seconds'])
-            for d in new['devices']:self.states.setdefault(d['id'],runtime())
+            for d in new['devices']:
+                if d['id'] not in self.states:
+                    self.states[d['id']] = runtime()
+            for key in interrupted:
+                if key in self.states:
+                    self.states[key].update(stream_id=secrets.token_hex(16), _sample=None)
+            if interrupted:
+                self.sample_ready.notify_all()
             for key in reset:
                 self.states[key]['max_w']=None
                 raw=self.states[key]['raw_w'];d=next(d for d in new['devices'] if d['id']==key)
@@ -293,8 +332,14 @@ class Monitor:
                         active=key in self.config['visible_ids'] and self.states[key]['connected']
                     else:active=False
                 if not active:self.wake.wait(.25);self.wake.clear();continue
+                with self.lock:
+                    state = self.states[key]
+                    if key not in self.config['visible_ids'] or key in self.pending:
+                        continue
+                    state['read_count'] += 1
+                    read_id, stream_id = state['read_count'], state['stream_id']
                 started=time.monotonic()
-                with self.lock:self.states[key]['read_count']+=1
+                started_at = time.time()
                 try:
                     raw,unit=self.handles[key].read()
                     observed_at = time.time()
@@ -302,7 +347,7 @@ class Monitor:
                     elapsed = (observed_mono-started)*1000
                     with self.lock:
                         state=self.states[key]
-                        if key in self.config['visible_ids']:
+                        if key in self.config['visible_ids'] and state['stream_id'] == stream_id:
                             config=next((d for d in self.config['devices'] if d['id']==key),None)
                             if config:
                                 power=raw*10**(config['amplification']/10)
@@ -310,6 +355,13 @@ class Monitor:
                                 state.update(raw_w=raw,power_w=power,max_w=power if state['max_w'] is None else max(state['max_w'],power),
                                              last_read_at=observed_at,sample_ms=elapsed,source_unit=unit,reading_error=None)
                                 state['valid_count']+=1
+                                # Keep one complete sample. Editing the GUI gain or
+                                # a later failed query must not change this record.
+                                state['_sample'] = dict(id=key, name=config['name'], stream_id=stream_id,
+                                    read_id=read_id, valid_count=state['valid_count'], source_unit=unit,
+                                    read_started_at=started_at, last_read_at=observed_at,
+                                    raw_w=raw, power_w=power, amplification=config['amplification'])
+                                self.sample_ready.notify_all()
                                 state['_times'].append(observed_mono);state['_times']=state['_times'][-30:]
                                 self.log.accept(config, int(observed_at * 1000), observed_mono, power, raw, unit)
                                 self.revision+=1
@@ -323,6 +375,7 @@ class Monitor:
                     self._close(key)
                     with self.lock:
                         self.states[key].update(connected=False,status='error',error=self._error(e));self.states[key]['failure_count']+=1;self.revision+=1
+                        self.sample_ready.notify_all()
                 finally:
                     with self.lock:
                         if key in self.states:self.states[key]['sample_ms']=(time.monotonic()-started)*1000
@@ -337,7 +390,9 @@ class Monitor:
         self.worker=threading.Thread(target=self.run,name='Power VISA owner',daemon=True);self.worker.start()
 
     def shutdown(self):
-        self.stop.set();self.wake.set()
+        with self.sample_ready:
+            self.stop.set();self.wake.set()
+            self.sample_ready.notify_all()
         if self.worker:self.worker.join(timeout=8)
         self.log.shutdown()
         if self.worker and self.worker.is_alive():raise RuntimeError('功率计通信尚未正常结束')

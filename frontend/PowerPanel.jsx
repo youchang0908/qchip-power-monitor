@@ -82,6 +82,13 @@ function SettingsDialog({state,send,close,busy:saving,initialTab,transport}){
       <h3>Qchip Power Monitor</h3>
       {typeof transport.update==='function' && <PowerUpdate transport={transport} version={state.version} busy={busy}
         unsaved={unsaved} onInstalling={setInstalling}/>}
+      {transport.notebookUrl && <div className="update-row power-update">
+        <div className="update-version">
+          <strong>Python / Jupyter</strong>
+          <span>与总览共享采样，默认读取原始功率（W）</span>
+        </div>
+        <a className="button secondary notebook-download" href={transport.notebookUrl} download>下载接口与示例</a>
+      </div>}
       <p>实验室里负责盯光、不负责背锅的那位。把多台光功率计放在同一张工作台上，补偿、换单位、记峰值、排队站好，让你少切几个窗口，多留一点注意力给实验。</p>
       <p>MAX 只是峰值，不是光子的绩效考核。信号贴着零晃悠时，也请先看看光路——软件会认真读数，但还没学会凭空造光。</p>
       <div className="about-signature">

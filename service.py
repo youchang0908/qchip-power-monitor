@@ -1,13 +1,16 @@
 """Loopback state/intent API; HTTP handlers never access an instrument."""
+import io
 import json
 import mimetypes
 from pathlib import Path
+import re
 import secrets
 import sqlite3
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+from zipfile import ZipFile, ZIP_DEFLATED
 from model import Monitor,VERSION
 import power_log
 from updates import UpdateError, UpdateManager
@@ -16,6 +19,7 @@ ASSET_ROOT=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
 PROTOCOL='qchip.power.local.v1'
 LOG_PATH = '/api/power/v1/log/'
 UPDATE_PATH = '/api/power/v1/update/'
+NOTEBOOK_FILES = ('power_monitor.py', 'PowerMonitor.ipynb')
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -24,8 +28,10 @@ class Handler(BaseHTTPRequestHandler):
         host=self.headers.get('Host','');origin=self.headers.get('Origin')
         return host in self.server.allowed_hosts and (not origin or origin=='http://'+host) and self.headers.get('Sec-Fetch-Site')!='cross-site' and (
             not writing or secrets.compare_digest(self.headers.get('X-Qchip-Token',''),self.server.token))
-    def send_bytes(self,data,content_type,status=200):
+    def send_bytes(self,data,content_type,status=200,filename=None):
         self.send_response(status);self.send_header('Content-Type',content_type);self.send_header('Content-Length',str(len(data)))
+        if filename:
+            self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
         self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
@@ -37,8 +43,18 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         path = url.path
         if path=='/api/session':return self.send({'protocol':PROTOCOL,'token':self.server.token})
-        if path=='/api/capabilities':return self.send({'protocol':PROTOCOL,'version':VERSION,'simulation':self.server.model.simulation,'instrument_queries_only':True,'ready':self.server.ready.is_set()})
+        if path=='/api/capabilities':return self.send({'protocol':PROTOCOL,'version':VERSION,'simulation':self.server.model.simulation,'instrument_queries_only':True,'ready':self.server.ready.is_set(),'fresh_sample':True})
         if path=='/api/power/v1/state':return self.send(self.server.model.snapshot())
+        if path=='/api/power/v1/sample':return self.get_sample(url.query)
+        if path=='/api/power/v1/jupyter.zip':
+            data = io.BytesIO()
+            try:
+                with ZipFile(data, 'w', ZIP_DEFLATED) as archive:
+                    for filename in NOTEBOOK_FILES:
+                        archive.writestr(filename, (ASSET_ROOT / 'notebook' / filename).read_bytes())
+            except OSError:
+                return self.send({'error':'Jupyter 示例不可用'},503)
+            return self.send_bytes(data.getvalue(), 'application/zip', filename=f'Qchip-Power-Monitor-{VERSION}-Jupyter.zip')
         if path.startswith(LOG_PATH):
             if not self.trusted(True):
                 return self.send({'error':'会话无效，请重新打开窗口'},403)
@@ -48,6 +64,32 @@ class Handler(BaseHTTPRequestHandler):
         p=ASSET_ROOT/'dist'/name
         if not p.is_file():return self.send({'error':'界面资源尚未构建'},503)
         self.send_bytes(p.read_bytes(),mimetypes.guess_type(name)[0] or 'application/octet-stream')
+
+    def get_sample(self, query):
+        if not self.server.ready.is_set():
+            return self.send({'error':'Power Monitor 尚未就绪'}, 503)
+        try:
+            params = parse_qs(query, strict_parsing=True, keep_blank_values=True, max_num_fields=3)
+            if set(params) != {'id', 'stream_id', 'timeout_ms'}:
+                raise ValueError()
+            key, stream, ms = (params[k][0] for k in ('id', 'stream_id', 'timeout_ms'))
+            if (not re.fullmatch(r'pm-[a-zA-Z0-9_-]{1,40}', key)
+                    or not re.fullmatch(r'[a-f0-9]{32}', stream)
+                    or not re.fullmatch(r'[0-9]{1,5}', ms) or not 1 <= int(ms) <= 12000):
+                raise ValueError()
+        except ValueError:
+            return self.send({'error':'功率读取参数无效'}, 400)
+        if not self.server.sample_slots.acquire(blocking=False):
+            return self.send({'error':'等待功率读数的请求过多'}, 429)
+        try:
+            sample = self.server.model.next_sample(key, stream, int(ms) / 1000)
+        except TimeoutError as error:
+            return self.send({'error':str(error)}, 408)
+        except RuntimeError as error:
+            return self.send({'error':str(error)}, 409)
+        finally:
+            self.server.sample_slots.release()
+        return self.send(sample)
 
     def get_history(self, action, query):
         try:
@@ -107,6 +149,7 @@ def make_server(port,directory,simulation=False,model=None):
     server.token=secrets.token_urlsafe(32)
     server.updates = UpdateManager()
     server.ready = threading.Event()
+    server.sample_slots = threading.BoundedSemaphore(32)
     try:server.model=model or Monitor(directory,simulation)
     except Exception:server.server_close();raise
     return server

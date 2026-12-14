@@ -6,6 +6,8 @@
 *.npy
 *.npz
 *.ipynb
+!/notebook/PowerMonitor.ipynb
+.ipynb_checkpoints/
 settings.json
 *.local.*
 .env*

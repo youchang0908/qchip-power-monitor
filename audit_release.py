@@ -17,6 +17,7 @@ modules = ['model','service','power_log','desktop_window','updates']
 for name in modules:
     p=target/'source'/(name+'.py');assert normal(pyz.extract(name))==normal(compile(p.read_bytes(),str(p),'exec')),name
 for name in ['index.html','app.js','app.css']:assert archive.extract('dist\\'+name)==(target/'source/dist'/name).read_bytes()
+for name in ['power_monitor.py','PowerMonitor.ipynb']:assert archive.extract('notebook\\'+name)==(target/'source/notebook'/name).read_bytes()
 assert archive.extract('packaging\\qchip.ico')==(target/'source/packaging/qchip.ico').read_bytes()
 ico=(target/'source/packaging/qchip.ico').read_bytes()
 count=struct.unpack_from('<H',ico,4)[0];expected=[]

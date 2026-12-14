@@ -235,6 +235,8 @@
 .qchip-power .update-install{margin-top:12px}
 .qchip-power .update-install>span{flex:1 1 180px;font-size:12px;line-height:1.6;color:var(--muted)}
 .qchip-power .update-row .button{min-height:36px;padding:7px 12px}
+.qchip-power .notebook-download{color:var(--ink);text-decoration:none}
+.qchip-power .notebook-download:focus-visible{outline:2px solid var(--green);outline-offset:3px}
 .qchip-power .about-signature{margin-top:32px;padding-top:18px;border-top:1px solid var(--line);font-size:12px;line-height:1.8}
 .qchip-power .about-signature p{margin:0 0 8px}
 .qchip-power .about-signature a{color:var(--green);text-underline-offset:3px}

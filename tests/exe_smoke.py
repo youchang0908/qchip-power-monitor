@@ -1,5 +1,7 @@
 """Actual frozen EXE, temporary simulation profile, never the production port."""
 import json
+import io
+import zipfile
 import os
 from pathlib import Path
 import socket
@@ -14,6 +16,8 @@ import urllib.request
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root))
 from model import VERSION
+sys.path.insert(0, str(root / 'notebook'))
+from power_monitor import connect
 
 exe=root/'release'/f'desktop_{VERSION}'/'Qchip Power Monitor.exe';base='http://127.0.0.1:28875'
 op=urllib.request.build_opener(urllib.request.ProxyHandler({}));token=None
@@ -48,6 +52,15 @@ with tempfile.TemporaryDirectory(prefix='qchip-power-exe-') as temp:
     try:
         process=start();caps=req('/api/capabilities');assert caps['simulation'] and caps['version']==VERSION
         wait(lambda:all(d['valid_count']>=2 for d in req('/api/power/v1/state')['devices']))
+        with op.open(base + '/api/power/v1/jupyter.zip', timeout=3) as download:
+            with zipfile.ZipFile(io.BytesIO(download.read())) as kit:
+                assert set(kit.namelist()) == {'power_monitor.py', 'PowerMonitor.ipynb'}
+                for filename in kit.namelist():
+                    assert kit.read(filename) == (root / 'notebook' / filename).read_bytes()
+        pm = connect(simulation=True)
+        assert pm.fresh_sample and pm.version == VERSION
+        sample = pm[pm.devices()[0]['name']].read_sample()
+        assert sample['read_id'] > sample['baseline_read_count'] and sample['raw_w'] == sample['power_w']
         s=req('/api/power/v1/state');ids=s['visible_ids'];first=ids[0]
         assert s['settings']['compact'] and not s['logging']['enabled']
         assert s['logging']['interval_seconds'] == 2
@@ -89,6 +102,7 @@ with tempfile.TemporaryDirectory(prefix='qchip-power-exe-') as temp:
         assert all(d['read_count']==0 for d in req('/api/power/v1/state')['devices'] if d['id'] not in [ids[1],first])
         req('/api/shutdown',{});process.wait(timeout=10);assert process.returncode==0
         report={'passed':True,'actual_exe':True,'simulation':True,'hidden_devices_not_queried':True,'hidden_on_start_not_queried':True,'order_name_gain_appearance_interval_persist_after_restart':True,'gain_conversion_correct':True,'peak_reset_and_device_add_remove':True,'sqlite_log_selected_only':True,'history_and_csv_survive_restart':True,'history_requires_session_token':True,'normal_shutdown':True,'hardware_calls':0,'production_profile_touched':False}
+        report.update(jupyter_kit=True, fresh_sample=True)
     finally:
         if process and process.poll() is None:
             req('/api/shutdown',{});process.wait(timeout=10)
