@@ -43,7 +43,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         path = url.path
         if path=='/api/session':return self.send({'protocol':PROTOCOL,'token':self.server.token})
-        if path=='/api/capabilities':return self.send({'protocol':PROTOCOL,'version':VERSION,'simulation':self.server.model.simulation,'instrument_queries_only':True,'ready':self.server.ready.is_set(),'fresh_sample':True})
+        if path=='/api/capabilities':return self.send({'protocol':PROTOCOL,'version':VERSION,'simulation':self.server.model.simulation,'instrument_queries_only':False,'wavelength_nm':True,'ready':self.server.ready.is_set(),'fresh_sample':True})
         if path=='/api/power/v1/state':return self.send(self.server.model.snapshot())
         if path=='/api/power/v1/sample':return self.get_sample(url.query)
         if path=='/licenses.txt':

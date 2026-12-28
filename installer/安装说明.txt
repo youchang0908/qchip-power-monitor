@@ -1,5 +1,7 @@
 Qchip Power Monitor · Windows x64
 
+在「设置 → 设备」查看各功率计的采集波长和探头范围。输入目标值（nm）后点「应用」立即写入该设备并读回核对。重启不会自动写入波长。
+
 1. 在目标电脑上等 ZIP 同步完成，再右键选「全部解压」。
 2. 如果目标电脑已经开着 Power Monitor，请在托盘选「退出程序」。
 3. 在解压目录里双击 Install.cmd。安装完成后，从桌面打开「Qchip Power Monitor」。

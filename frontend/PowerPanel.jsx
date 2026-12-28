@@ -16,6 +16,38 @@ function Dialog({title,icon:Icon,close,children,wide=false,locked=false}){
   const ref=useRef(null);useEffect(()=>{ref.current.showModal();return()=>ref.current?.close();},[]);
   return <dialog className={`dialog ${wide?'wide':''}`} ref={ref} onClose={close} onCancel={e=>{e.preventDefault();close();}} aria-label={title}><div className="dialog-heading"><h2><Icon size={20}/>{title}</h2><button className="icon-button" aria-label="关闭" disabled={locked} onClick={close}><X size={18}/></button></div>{children}</dialog>;
 }
+function WavelengthEditor({device:d,send,busy}){
+  const [draft,setDraft]=useState('');
+  const [failed,setFailed]=useState(false);
+  const {wavelength_nm:current,wavelength_min_nm:min,wavelength_max_nm:max}=d;
+  const locked=busy||d.wavelength_busy;
+  const outside=draft!==''&&!(Number(draft)>=min&&Number(draft)<=max);
+  const request=async write=>{
+    setFailed(false);
+    const params={device_id:d.id,wavelength_id:d.wavelength_id};
+    if(write)params.nm=Number(draft);
+    const ok=await send(write?'set_wavelength':'read_wavelength',params);
+    if(ok)setDraft('');
+    else setFailed(true);
+  };
+  const error=failed?'请求未确认，请刷新波长后核对':outside?'超出探头范围':d.wavelength_error;
+  return <div className="wavelength-editor">
+    <div className="wavelength-info">
+      <div>采集波长 <strong>{current==null?'—':current+' nm'}</strong>
+        <button type="button" className="icon-button" aria-label={`刷新 ${d.name} 波长`} title="从仪器重新读取" disabled={locked} onClick={()=>request(false)}><RotateCcw size={14}/></button>
+      </div>
+      <small role="status" className={error?'failed':''}>{d.wavelength_busy?'正在读回波长…':
+        error||[min!=null&&`${min}–${max} nm`,draft?'应用后立即写入仪器':d.wavelength_note].filter(Boolean).join(' · ')}</small>
+    </div>
+    <div className="input-unit">
+      <input type="number" step="any" min={min??undefined} max={max??undefined} value={draft}
+        aria-label={`${d.name} 目标波长`} placeholder={String(current??'—')} disabled={locked||current==null}
+        onChange={e=>{setDraft(e.target.value);setFailed(false);}}/><span>nm</span>
+    </div>
+    <button className="button secondary" type="button" title="写入此功率计并重新统计峰值"
+      disabled={locked||current==null||!draft||outside||Number(draft)===current} onClick={()=>request(true)}>应用</button>
+  </div>;
+}
 function DeviceEditor({device:d,send,busy}){
   const [name,setName]=useState(d.name),[amp,setAmp]=useState(String(d.amplification));
   useEffect(()=>{setName(d.name);setAmp(String(d.amplification));},[d.name,d.amplification]);
@@ -26,7 +58,9 @@ function DeviceEditor({device:d,send,busy}){
       <div className="input-unit" title="Amplification · 软件补偿"><input type="number" step="any" min="-120" max="120" value={amp} onChange={e=>setAmp(e.target.value)} required aria-label={`${d.name} amplification`}/><span>dB</span></div>
       <button className="button secondary" disabled={busy||!name.trim()||amp===''} type="submit">保存</button>
     </form>
+    {d.status==='connected'&&<WavelengthEditor key={d.wavelength_id} device={d} send={send} busy={busy}/>}
     {d.error&&<p className="inline-error" role="status">{d.error}</p>}
+    {!d.connected&&d.wavelength_error&&<p className="inline-error" role="status">{d.wavelength_error}</p>}
     <div className="device-meta"><span className={`status ${d.connected?'online':d.status==='error'?'failed':''}`}><i/>{d.connected?'已连接':d.status==='connecting'?'连接中…':d.status==='disconnecting'?'断开中…':d.status==='error'?'连接失败':'未连接'}</span><div className="resource-address" title={[d.address,d.identity,d.sensor].filter(Boolean).join(' / ')}>{d.address}</div><button className="icon-button" title={d.connected?'断开设备':'连接设备'} aria-label={`${d.connected?'断开':'连接'} ${d.name}`} disabled={busy||working} onClick={()=>send('connection',{device_id:d.id,connected:!d.connected},d.connected?'正在断开':'正在连接')}><PlugZap size={15}/></button><button className="icon-button danger" title="移除设备" disabled={busy} aria-label={`移除 ${d.name}`} onClick={()=>send('remove_device',{device_id:d.id},'设备已移除')}><Trash2 size={15}/></button></div>
   </article>;
 }

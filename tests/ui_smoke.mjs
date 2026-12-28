@@ -47,6 +47,22 @@ try {
   const names = initial.visible_ids.map(id => initial.devices.find(device => device.id === id).name);
   const dialog = page.getByRole('dialog', {name: '设置'});
   await page.getByRole('button', {name: '设置', exact: true}).click();
+  const device = dialog.locator('.device-editor').first();
+  const target = device.getByRole('spinbutton',{name:/目标波长/});
+  const apply = device.getByRole('button',{name:'应用',exact:true});
+  await device.getByText('1550 nm',{exact:true}).waitFor();
+  await target.fill('1701');
+  assert(await apply.isDisabled());
+  await target.fill('1310.5');
+  await apply.click();
+  await device.getByText('1310.5 nm',{exact:true}).waitFor();
+  assert.equal((await state()).devices[1].wavelength_nm,1550);
+  await device.getByRole('button',{name:/刷新.*波长/}).click();
+  await device.getByText(/已刷新/).waitFor();
+  if (screenshot) await page.screenshot({path:screenshot+'.devices.png'});
+  await page.setViewportSize({width:420,height:720});
+  assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await page.setViewportSize({width:1280,height:900});
   await dialog.getByRole('button', {name: '关于', exact: true}).click();
   const [notebook] = await Promise.all([
     page.waitForEvent('download'), dialog.getByRole('link', {name:'下载接口与示例'}).click(),

@@ -221,6 +221,18 @@
 .qchip-power .device-edit-fields input:not([type=checkbox]),.qchip-power .device-edit-fields .input-unit{margin-top:0;min-height:36px}
 .qchip-power .device-edit-fields .input-unit input{min-height:34px}
 .qchip-power .device-edit-fields>.button{grid-column:auto;min-height:36px;padding:7px 12px}
+.qchip-power .wavelength-editor{display:grid;grid-template-columns:minmax(0,1fr) 100px auto;gap:8px;align-items:center;margin-top:7px}
+.qchip-power .wavelength-editor .input-unit,.qchip-power .wavelength-editor .input-unit input:not([type=checkbox]){margin:0;min-height:34px}
+.qchip-power .wavelength-editor .input-unit input[type=number]{padding:6px 2px 6px 9px;font-size:13px;font-variant-numeric:tabular-nums;appearance:textfield}
+.qchip-power .wavelength-editor input::-webkit-inner-spin-button{appearance:none}
+.qchip-power .wavelength-editor .input-unit>span{padding-right:8px}
+.qchip-power .wavelength-editor>.button{min-height:36px;padding:7px 12px}
+.qchip-power .wavelength-info{font-size:13px;font-variant-numeric:tabular-nums}
+.qchip-power .wavelength-info>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.qchip-power .wavelength-info strong{color:var(--green)}
+.qchip-power .wavelength-info .icon-button{width:24px;min-height:24px;border:0;background:transparent}
+.qchip-power .wavelength-info small{display:block;color:var(--muted);font-size:11px;line-height:1.45}
+.qchip-power .wavelength-info small.failed{color:var(--error)}
 .qchip-power .device-meta{display:flex;align-items:center;gap:8px;margin-top:4px;min-width:0}
 .qchip-power .device-meta .status{font-size:10px;white-space:nowrap}
 .qchip-power .device-meta .resource-address{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;font-size:10px}
@@ -248,4 +260,10 @@
 .qchip-power .brand-product{font-size:16px!important}
 .qchip-power .device-edit-fields{grid-template-columns:minmax(0,1fr) 86px auto;gap:6px}
 .qchip-power .device-edit-fields>.button{padding:7px 9px}
+.qchip-power .wavelength-editor{grid-template-columns:minmax(0,1fr) 96px auto;gap:6px}
+.qchip-power .wavelength-editor>.button{padding:7px 9px}
+}
+@media(max-width:480px){
+.qchip-power .wavelength-editor{grid-template-columns:minmax(0,1fr) auto}
+.qchip-power .wavelength-info{grid-column:1/-1}
 }

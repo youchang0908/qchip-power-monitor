@@ -11,7 +11,7 @@ import time
 from collections import OrderedDict
 from power_log import DEFAULT_DIRECTORY, INTERVALS, PowerLog, validate_directory
 
-VERSION = '0.3.1'
+VERSION = '0.4.0'
 SCHEMA = 'qchip.power.state.v1'
 MIN_INTERVAL_MS = 1
 MAX_DEVICES = 32
@@ -34,7 +34,7 @@ def address_key(address):
 
 
 def number(value,low,high,label,integer=False):
-    if type(value) not in (int,float) or not math.isfinite(value) or not low<=value<=high or (integer and value!=int(value)):
+    if type(value) not in (int,float) or not low<=value<=high or not math.isfinite(value) or (integer and value!=int(value)):
         raise ValueError(label+'超出允许范围')
     return int(value) if integer else float(value)
 
@@ -112,6 +112,19 @@ class VisaDriver:
         value=self.instrument.query('READ?').strip()
         return watts_from_reading(value,unit),unit
 
+    def wavelength(self):
+        if not self.sensor or self.sensor.lower().startswith('no sensor'):
+            raise ValueError('未检测到探头')
+        return tuple(float(self.instrument.query('SENS:CORR:WAV?' + suffix))
+                     for suffix in ('', ' MIN', ' MAX'))
+
+    def set_wavelength(self, nm):
+        self.instrument.write('SENS:CORR:WAV ' + f'{nm:.9f}'.rstrip('0').rstrip('.'))
+        return float(self.instrument.query('SENS:CORR:WAV?'))
+
+    def same_sensor(self):
+        return self.instrument.query('SYST:SENS:IDN?').strip() == self.sensor
+
     def close(self):
         if self.instrument is not None:
             try:
@@ -125,6 +138,12 @@ class FakeDriver:
     def __init__(self,manager,address):
         self.address=address;self.identity='THORLABS,PM100USB,SIMULATION,1';self.sensor='SIMULATED SENSOR'
         self.phase=sum(map(ord,address))%31
+        self.nm = 1550.0
+    def wavelength(self):return self.nm, 800., 1700.
+    def set_wavelength(self,nm):
+        self.nm=nm
+        return nm
+    def same_sensor(self):return True
     def read(self):
         self.reads[self.address]=self.reads.get(self.address,0)+1
         time.sleep(.004)
@@ -132,9 +151,22 @@ class FakeDriver:
     def close(self):pass
 
 
+def wavelength_state():
+    return dict(wavelength_nm=None, wavelength_min_nm=None, wavelength_max_nm=None,
+                wavelength_busy=False, wavelength_error=None, wavelength_note=None,
+                wavelength_id=secrets.token_hex(16))
+
+
+def read_wavelength(handle):
+    current, low, high = handle.wavelength()
+    if not (0 < low <= current <= high < 1e9):
+        raise ValueError('探头波长范围无效')
+    return dict(wavelength_nm=current, wavelength_min_nm=low, wavelength_max_nm=high)
+
+
 def runtime():
     return {'connected':False,'status':'disconnected','error':None,'reading_error':None,
-            'stream_id':secrets.token_hex(16),'_sample':None,
+            'stream_id':secrets.token_hex(16),'_sample':None, **wavelength_state(),
             'identity':'','sensor':'','power_w':None,'raw_w':None,'max_w':None,'last_read_at':None,
             'read_count':0,'valid_count':0,'invalid_count':0,'failure_count':0,'sample_ms':None,'source_unit':None,'_times':[]}
 
@@ -156,6 +188,7 @@ class Monitor:
         self.simulation=simulation;self.driver_factory=driver_factory or (FakeDriver if simulation else VisaDriver)
         self.states={d['id']:runtime() for d in self.config['devices']}
         self.pending=set(d['id'] for d in self.config['devices'] if d['connect'])
+        self.wavelength_jobs = OrderedDict()
         for key in self.pending:self.states[key]['status']='connecting'
         self.receipts=OrderedDict();self.revision=1;self.manager=None;self.handles={};self.worker=None
         if not self.config_path.exists():self.persist(self.config)
@@ -223,6 +256,10 @@ class Monitor:
                 if self.receipts[request_id]!=fingerprint:raise ValueError('重复请求标识对应了不同内容')
                 return self.snapshot()
             new=copy.deepcopy(self.config);changed=None;reset=[]
+            if action in ('read_wavelength', 'set_wavelength'):
+                self._queue_wavelength(action, p)
+                self._receipt(request_id, fingerprint)
+                return self.snapshot()
             if action=='add_device' and set(p)=={'name','address','amplification','show'}:
                 if type(p['show']) is not bool:raise ValueError('显示选项无效')
                 changed='pm-'+secrets.token_hex(6)
@@ -275,12 +312,84 @@ class Monitor:
                 raw=self.states[key]['raw_w'];d=next(d for d in new['devices'] if d['id']==key)
                 if raw is not None:self.states[key]['power_w']=raw*10**(d['amplification']/10)
             if changed:
+                self.wavelength_jobs.pop(changed, None)
                 self.pending.add(changed)
                 if changed in self.states:self.states[changed].update(status='connecting' if any(d['id']==changed and d['connect'] for d in new['devices']) else 'disconnecting',error=None)
-            self.revision+=1;self.receipts[request_id]=fingerprint
-            while len(self.receipts)>128:self.receipts.popitem(last=False)
-            self.wake.set()
+            self._receipt(request_id, fingerprint)
             return self.snapshot()
+
+    def _receipt(self, request_id, fingerprint):
+        self.revision+=1;self.receipts[request_id]=fingerprint
+        while len(self.receipts)>128:self.receipts.popitem(last=False)
+        self.wake.set()
+
+    def _queue_wavelength(self, action, params):
+        setting = action == 'set_wavelength'
+        fields = {'device_id', 'wavelength_id'}
+        if setting:
+            fields.add('nm')
+        if set(params) != fields or not isinstance(params['device_id'], str):
+            raise ValueError('波长请求格式无效')
+        key = params['device_id']
+        state = self.states.get(key)
+        if (self.stop.is_set() or key in self.pending or not state or
+                state['status'] != 'connected' or state['wavelength_busy'] or
+                state['wavelength_id'] != params['wavelength_id']):
+            raise ValueError('设备状态已变化，请重新读取波长')
+        target = None
+        if setting:
+            if state['wavelength_nm'] is None:
+                raise ValueError('请先读取探头波长范围')
+            target = number(params['nm'], state['wavelength_min_nm'], state['wavelength_max_nm'], '波长')
+        # Consume the readback ID even on failure. Never replay a previous write.
+        state.update(wavelength_busy=True, wavelength_error=None, wavelength_note=None,
+                     wavelength_id=secrets.token_hex(16))
+        self.wavelength_jobs[key] = target, time.monotonic() + 10
+
+    def _wavelength_job(self, key, target, deadline):
+        handle = self.handles[key]
+        result = dict(wavelength_busy=False)
+        attempted = False
+        try:
+            if not handle.same_sensor():
+                raise ValueError('探头已变化，请重新连接')
+            result.update(read_wavelength(handle))
+            actual = result['wavelength_nm']
+            with self.lock:
+                state = self.states[key]
+                if self.stop.is_set() or key in self.pending:
+                    return
+                if target is not None and target != actual:
+                    if time.monotonic() > deadline:
+                        result['wavelength_error'] = '操作已过期，未写入'
+                    elif any(state[name] != result[name] for name in ('wavelength_nm','wavelength_min_nm','wavelength_max_nm')):
+                        result['wavelength_error'] = '波长或范围已变化，未写入，请核对后再应用'
+                    else:
+                        attempted = True
+            if attempted:
+                actual = handle.set_wavelength(target)
+                if not result['wavelength_min_nm'] <= actual <= result['wavelength_max_nm']:
+                    raise ValueError('读回值无效')
+                result['wavelength_nm'] = actual
+                if not math.isclose(actual, target, rel_tol=0, abs_tol=1e-6):
+                    result['wavelength_error'] = f'请求 {target} nm，实际读回 {actual} nm，请核对'
+            if not result.get('wavelength_error'):
+                result['wavelength_note'] = '已读回确认' if target is not None else '已刷新'
+        except Exception as error:
+            result.update(wavelength_state())
+            result['wavelength_error'] = ('写入结果未确认，请核对仪器' if attempted else '无法读取波长，请检查探头并重连')
+            if attempted or not isinstance(error, ValueError):
+                self._close(key)
+                result.update(connected=False, status='error', error=self._error(error))
+        with self.sample_ready:
+            state = self.states[key]
+            if attempted or (result.get('wavelength_nm') is not None and state['wavelength_nm'] != result['wavelength_nm']):
+                # Never mix display peaks or pending notebook samples across corrections.
+                state.update(raw_w=None, power_w=None, max_w=None, last_read_at=None,
+                             _sample=None, _times=[], stream_id=secrets.token_hex(16))
+            state.update(result)
+            self.revision += 1
+            self.sample_ready.notify_all()
 
     def _close(self,key):
         handle=self.handles.pop(key,None)
@@ -290,7 +399,10 @@ class Monitor:
 
     def _connect(self,key):
         self._close(key)
-        with self.lock:d=next((copy.deepcopy(d) for d in self.config['devices'] if d['id']==key),None)
+        with self.lock:
+            d=next((copy.deepcopy(d) for d in self.config['devices'] if d['id']==key),None)
+            if key in self.states:
+                self.states[key].update(wavelength_state())
         if not d or not d['connect']:
             with self.lock:
                 if not d:self.states.pop(key,None)
@@ -302,10 +414,15 @@ class Monitor:
                 import pyvisa
                 self.manager=pyvisa.ResourceManager()
             handle=self.driver_factory(self.manager,d['address']);self.handles[key]=handle
+            try:
+                wavelength = read_wavelength(handle)
+            except ValueError:
+                wavelength = dict(wavelength_error='无法读取波长，请检查探头')
             with self.lock:
-                self.states[key].update(connected=True,status='connected',error=None,reading_error=None,identity=handle.identity,sensor=handle.sensor)
+                self.states[key].update(connected=True,status='connected',error=None,reading_error=None,identity=handle.identity,sensor=handle.sensor,**wavelength)
                 self.revision+=1
         except Exception as e:
+            self._close(key)
             with self.lock:
                 self.states[key].update(connected=False,status='error',error=self._error(e));self.revision+=1
 
@@ -324,6 +441,11 @@ class Monitor:
                     pending=next((d['id'] for d in self.config['devices'] if d['id'] in self.pending),next(iter(self.pending),None))
                     if pending:self.pending.discard(pending)
                 if pending:self._connect(pending);continue
+                with self.lock:
+                    job = self.wavelength_jobs.popitem(last=False) if self.wavelength_jobs else None
+                if job:
+                    self._wavelength_job(job[0], *job[1])
+                    continue
                 with self.lock:
                     selected=[key for key in self.config['visible_ids'] if key in self.handles]
                     if selected:
@@ -374,6 +496,8 @@ class Monitor:
                 except Exception as e:
                     self._close(key)
                     with self.lock:
+                        self.wavelength_jobs.pop(key, None)
+                        self.states[key].update(wavelength_state())
                         self.states[key].update(connected=False,status='error',error=self._error(e));self.states[key]['failure_count']+=1;self.revision+=1
                         self.sample_ready.notify_all()
                 finally:

@@ -7,10 +7,10 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock, call
 import urllib.request
 import urllib.error
-from model import Monitor,FakeDriver,defaults,watts_from_reading
+from model import Monitor,FakeDriver,VisaDriver,defaults,watts_from_reading
 from service import make_server
 
 
@@ -140,6 +140,80 @@ class MonitorTests(unittest.TestCase):
         self.intent('settings', {'log_interval_seconds': 1})
         restored = Monitor(self.temp.name, True)
         self.assertEqual(restored.snapshot()['logging']['interval_seconds'], 1)
+
+    def wavelength_fixture(self, driver=FakeDriver):
+        self.m.driver_factory = driver
+        first = self.m.config['devices'][0]
+        self.m.config.update(devices=[first], visible_ids=[])
+        self.m.pending = {first['id']}
+        self.m.start()
+        wait(lambda:self.m.snapshot()['devices'][0]['connected'])
+        return self.m.states[first['id']], self.m.handles[first['id']], first['id']
+
+    def test_wavelength_single_owner_readback_and_no_replay(self):
+        class Tracked(FakeDriver):
+            writes = []
+            def set_wavelength(self,nm):
+                self.writes.append((threading.current_thread(),nm))
+                return super().set_wavelength(nm)
+        s, driver, key = self.wavelength_fixture(Tracked)
+        self.assertEqual(s['wavelength_nm'],1550)
+        self.assertFalse(driver.writes)
+        stream = s['stream_id']
+        s.update(max_w=0.01, raw_w=0.001, power_w=0.001)
+        params = dict(device_id=key,wavelength_id=s['wavelength_id'],nm=1310.5)
+        for value in [None, True, '1310', 799, 1701, math.nan, math.inf, 10**350]:
+            with self.assertRaises(ValueError):
+                self.intent('set_wavelength',dict(params,nm=value))
+        self.intent('set_wavelength',params,'once')
+        self.intent('set_wavelength',params,'once')
+        wait(lambda:not s['wavelength_busy'])
+        self.assertEqual(s['wavelength_nm'],1310.5)
+        self.assertNotEqual(s['stream_id'],stream)
+        self.assertIsNone(s['max_w'])
+        self.assertIsNone(s['power_w'])
+        self.assertEqual(s['read_count'],0)
+        with self.assertRaises(ValueError):self.intent('set_wavelength',params)
+        self.intent('read_wavelength',dict(device_id=key,wavelength_id=s['wavelength_id']))
+        wait(lambda:not s['wavelength_busy'])
+        self.assertEqual(driver.writes,[(self.m.worker,1310.5)])
+        self.assertNotIn('wavelength',self.m.config_path.read_text(encoding='utf-8'))
+
+    def test_wavelength_front_panel_change_and_sensor_swap(self):
+        s, driver, key = self.wavelength_fixture()
+        driver.nm = 1400
+        for swapped in (False,True):
+            driver.same_sensor = lambda:not swapped
+            self.intent('set_wavelength',dict(device_id=key,wavelength_id=s['wavelength_id'],nm=1310))
+            wait(lambda:not s['wavelength_busy'])
+            self.assertTrue(s['wavelength_error'])
+            self.assertEqual(driver.nm,1400)
+            self.assertEqual(s['wavelength_nm'],None if swapped else 1400)
+
+    def test_mismatch_and_timeout_do_not_retry(self):
+        s, driver, key = self.wavelength_fixture()
+        driver.set_wavelength = MagicMock(side_effect=[1311,OSError('timeout')])
+        for expected in [1311,None]:
+            self.intent('set_wavelength',dict(device_id=key,wavelength_id=s['wavelength_id'],nm=1310))
+            wait(lambda:not s['wavelength_busy'])
+            self.assertTrue(s['wavelength_error'])
+            self.assertEqual(s['wavelength_nm'],expected)
+            driver.nm = expected
+        self.assertFalse(s['connected'])
+        self.assertEqual(driver.set_wavelength.call_count,2)
+
+    def test_visa_wavelength_scpi(self):
+        manager = MagicMock()
+        instrument = manager.open_resource.return_value
+        instrument.query.side_effect = ['THORLABS,PM100USB','SENSOR','1.55E3','800','1700','1310.5']
+        driver = VisaDriver(manager, 'fixture')
+        self.assertEqual(driver.wavelength(), (1550,800,1700))
+        instrument.write.assert_not_called()
+        self.assertEqual(driver.set_wavelength(1310.5),1310.5)
+        instrument.write.assert_called_once_with('SENS:CORR:WAV 1310.5')
+        self.assertEqual(instrument.query.call_args_list[-4:], [
+            call('SENS:CORR:WAV?'),call('SENS:CORR:WAV? MIN'),
+            call('SENS:CORR:WAV? MAX'),call('SENS:CORR:WAV?')])
 
 
 class ApiTests(unittest.TestCase):
